@@ -30,7 +30,7 @@ use tor_netdir::{NetDirProvider, params::NetParameters};
 use tor_persist::StateMgr;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use tor_persist::TestingStateMgr;
-#[cfg(feature = "onion-service-service")]
+#[cfg(all(feature = "onion-service-service", not(target_arch = "wasm32")))]
 use tor_persist::state_dir::StateDirectory;
 use tor_persist::AnyStateMgr;
 use tor_proto::client::stream::{DataStream, IpVersionPreference, StreamParameters};
@@ -48,7 +48,11 @@ use {
     tor_netdir::DirEvent,
 };
 
-#[cfg(all(feature = "onion-service-service", feature = "experimental-api"))]
+#[cfg(all(
+    feature = "onion-service-service",
+    feature = "experimental-api",
+    not(target_arch = "wasm32")
+))]
 use tor_hsservice::HsIdKeypairSpecifier;
 #[cfg(all(feature = "onion-service-client", feature = "experimental-api"))]
 use {tor_hscrypto::pk::HsId, tor_hscrypto::pk::HsIdKeypair, tor_keymgr::KeystoreSelector};
@@ -144,7 +148,7 @@ struct ClientShared<R: Runtime> {
     /// This path is configured via `[storage]` in the config but is not used directly as a
     /// StateDirectory in most places. Instead, its path and Mistrust information are copied
     /// to subsystems like `dirmgr`, `keymgr`, and `statemgr` during `TorClient` creation.
-    #[cfg(feature = "onion-service-service")]
+    #[cfg(all(feature = "onion-service-service", not(target_arch = "wasm32")))]
     state_directory: StateDirectory,
     /// Stores persistent data (cooked state manager).
     statemgr: AnyStateMgr,
@@ -558,7 +562,8 @@ impl InertTorClient {
     /// using the given configuration.
     ///
     /// See [`TorClient::create_onion_service`].
-    #[cfg(feature = "onion-service-service")]
+    // TODO #1186 (wasm): unavailable on wasm; see `launch_onion_service`.
+    #[cfg(all(feature = "onion-service-service", not(target_arch = "wasm32")))]
     #[instrument(skip_all, level = "trace")]
     pub fn create_onion_service(
         &self,
@@ -960,7 +965,7 @@ impl<R: Runtime> TorClient<R> {
 
         #[cfg(not(target_arch = "wasm32"))]
         let (state_dir, mistrust) = config.state_dir()?;
-        #[cfg(feature = "onion-service-service")]
+        #[cfg(all(feature = "onion-service-service", not(target_arch = "wasm32")))]
         let state_directory =
             StateDirectory::new(&state_dir, mistrust).map_err(ErrorDetail::StateAccess)?;
 
@@ -1025,7 +1030,7 @@ impl<R: Runtime> TorClient<R> {
             bootstrap_in_progress: AsyncMutex::new(()),
             should_bootstrap: autobootstrap,
             dormant: Mutex::new(dormant_send),
-            #[cfg(feature = "onion-service-service")]
+            #[cfg(all(feature = "onion-service-service", not(target_arch = "wasm32")))]
             state_directory,
             path_resolver,
         });
@@ -1855,7 +1860,10 @@ impl<R: Runtime> TorClient<R> {
     ///
     /// If you want to forward all the requests from an onion service to a set
     /// of local ports, you may want to use the `tor-hsrproxy` crate.
-    #[cfg(feature = "onion-service-service")]
+    // TODO #1186 (wasm): onion-service hosting is not yet supported on wasm.
+    // The keystore and injected state-manager wiring lands in a later PR; until
+    // then this method is unavailable on wasm so the crate still builds there.
+    #[cfg(all(feature = "onion-service-service", not(target_arch = "wasm32")))]
     #[instrument(skip_all, level = "trace")]
     pub fn launch_onion_service(
         &self,
@@ -1934,7 +1942,12 @@ impl<R: Runtime> TorClient<R> {
     ///
     /// If you want to forward all the requests from an onion service to a set
     /// of local ports, you may want to use the `tor-hsrproxy` crate.
-    #[cfg(all(feature = "onion-service-service", feature = "experimental-api"))]
+    // TODO #1186 (wasm): unavailable on wasm; see `launch_onion_service`.
+    #[cfg(all(
+        feature = "onion-service-service",
+        feature = "experimental-api",
+        not(target_arch = "wasm32")
+    ))]
     #[instrument(skip_all, level = "trace")]
     pub fn launch_onion_service_with_hsid(
         &self,
@@ -2159,7 +2172,8 @@ impl<R: Runtime> TorClient<R> {
     /// `create_onion_service()` using one [`TorClientConfig`],
     /// but launch it using a `TorClient` generated from a different `TorClientConfig`.
     // TODO #2249: Look into this behaviour more, and possibly error if there is a different config.
-    #[cfg(feature = "onion-service-service")]
+    // TODO #1186 (wasm): unavailable on wasm; see `launch_onion_service`.
+    #[cfg(all(feature = "onion-service-service", not(target_arch = "wasm32")))]
     #[instrument(skip_all, level = "trace")]
     pub fn create_onion_service(
         config: &TorClientConfig,
