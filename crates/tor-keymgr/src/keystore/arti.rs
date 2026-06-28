@@ -101,6 +101,75 @@ impl ArtiNativeKeystore {
     }
 }
 
+/// Encode a key or certificate into the canonical byte representation used by
+/// Arti's keystores.
+///
+/// Keys are encoded as OpenSSH-format strings (their UTF-8 bytes); certificates
+/// are encoded as their raw bytes. This is exactly the serialization that
+/// [`ArtiNativeKeystore`] writes to disk. It is shared with non-filesystem
+/// keystores (e.g. [`KvKeystore`](crate::KvKeystore)) so that all keystores
+/// persist keys in the same format without re-implementing the (sometimes
+/// subtle) encoding.
+///
+/// The inverse operation is [`decode_key_from_bytes`].
+//
+// NOTE: this must stay in sync with the encoding performed by
+// `<ArtiNativeKeystore as Keystore>::insert`.
+#[cfg(feature = "kvstore-keystore")]
+pub(crate) fn encode_key_to_bytes(item: &dyn EncodableItem) -> Result<Vec<u8>> {
+    let keystore_item = item.as_keystore_item()?;
+    let item_type = keystore_item.item_type()?;
+    Ok(match keystore_item {
+        KeystoreItem::Key(key) => {
+            // TODO (#1095): decide what information, if any, to put in the comment
+            key.to_openssh_string("")?.into_bytes()
+        }
+        KeystoreItem::Cert(CertData::TorEd25519Cert(cert)) => cert.into(),
+        _ => return Err(internal!("unknown item type {item_type:?}").into()),
+    })
+}
+
+/// Decode bytes previously produced by [`encode_key_to_bytes`] back into a
+/// type-erased key or certificate, given the expected `item_type`.
+///
+/// The caller is expected to downcast the returned value to a concrete type,
+/// exactly as with the value returned by [`Keystore::get`].
+//
+// NOTE: this must stay in sync with the decoding performed by
+// `<ArtiNativeKeystore as Keystore>::get`.
+#[cfg(feature = "kvstore-keystore")]
+pub(crate) fn decode_key_from_bytes(
+    item_type: &KeystoreItemType,
+    bytes: Vec<u8>,
+) -> Result<ErasedKey> {
+    // A synthetic path, used only in error messages (there is no real file
+    // backing these bytes).
+    let path = PathBuf::from("<in-memory>");
+    match item_type {
+        KeystoreItemType::Key(key_type) => {
+            // Non-UTF-8 bytes cannot be a valid OpenSSH key; report it as a parse
+            // failure rather than an internal error.
+            let inner =
+                String::from_utf8(bytes).map_err(|_| ArtiNativeKeystoreError::SshKeyParse {
+                    path: path.clone(),
+                    key_type: key_type.clone(),
+                    err: Arc::new(ssh_key::Error::FormatEncoding),
+                })?;
+            UnparsedOpenSshKey::new(inner, path).parse_ssh_format_erased(key_type)
+        }
+        KeystoreItemType::Cert(cert_type) => {
+            UnparsedCert::new(bytes, path).parse_certificate_erased(cert_type)
+        }
+        KeystoreItemType::Unknown { arti_extension } => Err(
+            ArtiNativeKeystoreError::UnknownKeyType(UnknownKeyTypeError {
+                arti_extension: arti_extension.clone(),
+            })
+            .into(),
+        ),
+        _ => Err(internal!("unknown item type {item_type:?}").into()),
+    }
+}
+
 /// Extract the key path (relative to the keystore root) from the specified result `res`,
 /// or return an error.
 ///

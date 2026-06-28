@@ -17,6 +17,7 @@ default = ["keymgr"]
 keymgr = []
 full = [
     "keymgr",
+    "kvstore-keystore",
     "fs-mistrust/full",
     "tor-error/full",
     "tor-hscrypto/full",
@@ -46,6 +47,10 @@ experimental = [
 experimental-api = ["__is_experimental"]
 ephemeral-keystore = ["__is_experimental"]
 ctor-keystore = ["data-encoding", "__is_experimental"]
+
+# A `Keystore` backed by a `tor_persist::KeyValueStore`, for persisting keys on
+# platforms without a filesystem (e.g. WASM/browser builds).
+kvstore-keystore = ["keymgr", "data-encoding"]
 
 onion-service-cli-extra = ["keymgr", "__is_experimental"]
 testing = ["__is_experimental"]

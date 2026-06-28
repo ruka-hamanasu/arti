@@ -8,6 +8,9 @@ pub(crate) mod fs_utils;
 #[cfg(feature = "ephemeral-keystore")]
 pub(crate) mod ephemeral;
 
+#[cfg(feature = "kvstore-keystore")]
+pub(crate) mod kvstore;
+
 use tor_key_forge::{EncodableItem, ErasedKey, KeystoreItemType};
 
 use crate::raw::RawEntryId;

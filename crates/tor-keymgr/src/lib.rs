@@ -96,6 +96,9 @@ pub use {
 #[cfg(all(feature = "keymgr", feature = "ephemeral-keystore"))]
 pub use keystore::ephemeral::ArtiEphemeralKeystore;
 
+#[cfg(feature = "kvstore-keystore")]
+pub use keystore::kvstore::KvKeystore;
+
 #[cfg(all(feature = "keymgr", feature = "ctor-keystore"))]
 pub use keystore::ctor::{CTorClientKeystore, CTorServiceKeystore};
 
